@@ -44,3 +44,4 @@ While the current implementation is functional, several enhancements could be co
 
 In summary, this project exemplifies the fusion of NLP and Pygame to create an interactive and educational chatbot. It offers a foundational platform for further exploration and development in the field of conversational AI.
 
+<img width="899" height="677" alt="Image" src="https://github.com/user-attachments/assets/1f623c4f-875f-46fa-9038-8f44f6737d0b" />
