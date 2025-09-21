@@ -1,0 +1,373 @@
+import pygame
+import sys
+import re
+import random
+import time
+from typing import List, Dict, Tuple
+import math
+
+# Initialize pygame
+pygame.init()
+
+# Screen dimensions
+WIDTH, HEIGHT = 900, 650
+screen = pygame.display.set_mode((WIDTH, HEIGHT))
+pygame.display.set_caption("AI Chatbot with NLP")
+
+# Colors
+BACKGROUND = (25, 25, 35)
+USER_MSG_COLOR = (65, 130, 230)
+BOT_MSG_COLOR = (80, 200, 120)
+INPUT_BG = (40, 42, 50)
+TEXT_COLOR = (240, 240, 240)
+HIGHLIGHT = (90, 180, 255)
+UI_COLOR = (70, 80, 100)
+NLP_COLOR = (150, 100, 200)
+
+# Fonts
+font = pygame.font.SysFont("Arial", 16)
+title_font = pygame.font.SysFont("Arial", 28, bold=True)
+small_font = pygame.font.SysFont("Arial", 14)
+
+# Chat history
+chat_history = []
+
+# Input box
+input_box = pygame.Rect(50, 580, 650, 40)
+input_text = ""
+active = True
+
+# Buttons
+send_button = pygame.Rect(710, 580, 90, 40)
+clear_button = pygame.Rect(810, 580, 40, 40)
+
+# Scroll offset
+scroll_offset = 0
+max_scroll = 0
+
+# NLP visualization data
+nlp_data = {
+    "tokens": [],
+    "pos_tags": [],
+    "sentiment": 0.5
+}
+
+class NLPChatbot:
+    def __init__(self):
+        # Rule-based responses with more patterns
+        self.patterns = {
+            r'hello|hi|hey|howdy|greetings': ['Hello!', 'Hi there!', 'Hey!', 'Howdy!', 'Greetings!'],
+            r'how are you|how do you do': ['I\'m doing well, thank you!', 'Great! How about you?', 'All systems operational!'],
+            r'your name|who are you': ['I\'m an AI chatbot with NLP capabilities!', 'You can call me ChatBot!', 'I\'m your friendly neighborhood chatbot.'],
+            r'bye|goodbye|see ya|farewell': ['Goodbye!', 'See you later!', 'Bye!', 'Have a great day!', 'Farewell!'],
+            r'thank you|thanks|thx|appreciate': ['You\'re welcome!', 'My pleasure!', 'Happy to help!', 'Anytime!'],
+            r'weather|temperature|forecast': ['I don\'t have access to weather data.', 'You might want to check a weather app!'],
+            r'joke|funny|humor|laugh': ['Why don’t scientists trust atoms? Because they make up everything!',
+                           'Why did the scarecrow win an award? Because he was outstanding in his field!',
+                           'What do you call a fake noodle? An impasta!',
+                           'Why did the Python programmer not respond? He was stuck in an infinite loop!'],
+            r'help|support|assist': ['I can answer questions, tell jokes, or just chat! Try asking about my name or telling me hello.'],
+            r'python|code|program': ['Python is a great programming language!', 'I was built using Python!', 'Coding is fun!'],
+            r'nlp|natural language processing': ['NLP allows computers to understand human language!', 
+                                                'Natural Language Processing involves tokenization, POS tagging, and more!'],
+            r'sentiment|emotion|feel': ['I can analyze text sentiment to some extent.', 
+                                       'Sentiment analysis helps understand the emotion behind text.'],
+            r'who made you|your creator': ['I was created by a Python developer using PyGame and NLP techniques!'],
+            r'what can you do|your capabilities': ['I can chat, analyze text, identify parts of speech, and more!'],
+        }
+        
+        # Sentiment words
+        self.positive_words = ['good', 'great', 'excellent', 'awesome', 'wonderful', 'fantastic', 
+                              'love', 'like', 'happy', 'joy', 'amazing', 'best', 'beautiful']
+        self.negative_words = ['bad', 'terrible', 'awful', 'hate', 'dislike', 'horrible', 
+                              'sad', 'angry', 'worst', 'ugly', 'hate', 'boring']
+        
+        # Parts of speech for tagging
+        self.pos_categories = {
+            'noun': ['python', 'code', 'chatbot', 'nlp', 'language', 'computer', 'ai', 'developer'],
+            'verb': ['is', 'are', 'do', 'can', 'have', 'has', 'work', 'run', 'talk', 'chat'],
+            'adjective': ['good', 'bad', 'great', 'awesome', 'terrible', 'nice', 'smart', 'cool'],
+            'adverb': ['very', 'really', 'quite', 'well', 'fast', 'slowly'],
+            'preposition': ['in', 'on', 'at', 'with', 'for', 'to', 'from'],
+            'conjunction': ['and', 'but', 'or', 'because', 'if'],
+            'pronoun': ['i', 'you', 'he', 'she', 'it', 'we', 'they'],
+            'interjection': ['hello', 'hi', 'hey', 'wow', 'oh', 'well']
+        }
+    
+    def tokenize(self, text: str) -> List[str]:
+        """Split text into tokens (words)"""
+        # Convert to lowercase and split on whitespace and punctuation
+        tokens = re.findall(r'\b\w+\b', text.lower())
+        return tokens
+    
+    def pos_tag(self, tokens: List[str]) -> List[Tuple[str, str]]:
+        """Assign part-of-speech tags to tokens"""
+        pos_tags = []
+        for token in tokens:
+            pos = 'unknown'
+            for category, words in self.pos_categories.items():
+                if token in words:
+                    pos = category
+                    break
+            pos_tags.append((token, pos))
+        return pos_tags
+    
+    def analyze_sentiment(self, tokens: List[str]) -> float:
+        """Analyze sentiment of text (returns value between 0 and 1)"""
+        if not tokens:
+            return 0.5
+            
+        positive_count = sum(1 for token in tokens if token in self.positive_words)
+        negative_count = sum(1 for token in tokens if token in self.negative_words)
+        
+        total = positive_count + negative_count
+        if total == 0:
+            return 0.5
+            
+        sentiment = (positive_count + 1) / (total + 2)  # Laplace smoothing
+        return max(0.1, min(0.9, sentiment))  # Clamp between 0.1 and 0.9
+    
+    def respond(self, message: str) -> str:
+        """Generate a response to the user's message"""
+        # Tokenize the message
+        tokens = self.tokenize(message)
+        
+        # Perform POS tagging
+        pos_tags = self.pos_tag(tokens)
+        
+        # Analyze sentiment
+        sentiment = self.analyze_sentiment(tokens)
+        
+        # Update NLP visualization data
+        nlp_data["tokens"] = tokens
+        nlp_data["pos_tags"] = pos_tags
+        nlp_data["sentiment"] = sentiment
+        
+        # Check for rule-based responses
+        message_lower = message.lower()
+        for pattern, responses in self.patterns.items():
+            if re.search(pattern, message_lower):
+                return random.choice(responses)
+        
+        # Respond based on sentiment if no pattern matched
+        if sentiment > 0.6:
+            return "It sounds like you're positive about something! That's great!"
+        elif sentiment < 0.4:
+            return "It seems like you might be expressing something negative. Is everything okay?"
+        
+        # Default response if no patterns match
+        return "I'm not sure how to respond to that. Could you try asking something else?"
+
+# Create chatbot instance
+chatbot = NLPChatbot()
+
+def draw_chat():
+    """Draw the chat interface"""
+    # Draw background
+    screen.fill(BACKGROUND)
+    
+    # Draw title
+    title = title_font.render("AI Chatbot with NLP", True, TEXT_COLOR)
+    screen.blit(title, (WIDTH // 2 - title.get_width() // 2, 20))
+    
+    # Draw chat history
+    y_pos = 80 - scroll_offset
+    for sender, message, timestamp in chat_history:
+        # Determine color based on sender
+        color = USER_MSG_COLOR if sender == "user" else BOT_MSG_COLOR
+        
+        # Wrap text to fit within the chat area
+        max_width = WIDTH - 100
+        words = message.split(' ')
+        lines = []
+        current_line = []
+        
+        for word in words:
+            test_line = ' '.join(current_line + [word])
+            test_width = font.size(test_line)[0]
+            if test_width <= max_width:
+                current_line.append(word)
+            else:
+                lines.append(' '.join(current_line))
+                current_line = [word]
+        
+        if current_line:
+            lines.append(' '.join(current_line))
+        
+        # Draw each line of the message
+        for line in lines:
+            text_surface = font.render(line, True, TEXT_COLOR)
+            pygame.draw.rect(screen, color, (50, y_pos, text_surface.get_width() + 20, 30), border_radius=10)
+            screen.blit(text_surface, (60, y_pos + 5))
+            y_pos += 35
+        
+        # Draw timestamp
+        time_text = small_font.render(timestamp, True, (180, 180, 180))
+        screen.blit(time_text, (60, y_pos))
+        y_pos += 30
+    
+    # Draw input box
+    pygame.draw.rect(screen, INPUT_BG, input_box, border_radius=10)
+    pygame.draw.rect(screen, HIGHLIGHT if active else INPUT_BG, input_box, 2, border_radius=10)
+    
+    # Draw input text
+    text_surface = font.render(input_text, True, TEXT_COLOR)
+    screen.blit(text_surface, (input_box.x + 10, input_box.y + 10))
+    
+    # Draw send button
+    pygame.draw.rect(screen, USER_MSG_COLOR, send_button, border_radius=10)
+    send_text = font.render("Send", True, TEXT_COLOR)
+    screen.blit(send_text, (send_button.x + 25, send_button.y + 10))
+    
+    # Draw clear button
+    pygame.draw.rect(screen, UI_COLOR, clear_button, border_radius=10)
+    clear_text = font.render("X", True, TEXT_COLOR)
+    screen.blit(clear_text, (clear_button.x + 15, clear_button.y + 10))
+    
+    # Draw NLP visualization
+    draw_nlp_visualization(y_pos)
+    
+    # Draw scrollbar if needed
+    global max_scroll
+    content_height = y_pos + scroll_offset
+    if content_height > HEIGHT - 150:
+        max_scroll = content_height - (HEIGHT - 150)
+        scrollbar_height = max(30, (HEIGHT - 150) * (HEIGHT - 150) / content_height)
+        scrollbar_pos = (HEIGHT - 150) * (-scroll_offset / max_scroll)
+        pygame.draw.rect(screen, (100, 100, 100), (WIDTH - 20, 80, 10, HEIGHT - 190), border_radius=5)
+        pygame.draw.rect(screen, (150, 150, 150), (WIDTH - 20, 80 + scrollbar_pos, 10, scrollbar_height), border_radius=5)
+
+def draw_nlp_visualization(y_pos):
+    """Draw NLP analysis visualization"""
+    if not nlp_data["tokens"]:
+        return
+    
+    # Draw section title
+    nlp_title = font.render("NLP Analysis", True, NLP_COLOR)
+    screen.blit(nlp_title, (50, y_pos + 20))
+    
+    # Draw sentiment meter
+    sentiment = nlp_data["sentiment"]
+    sentiment_text = small_font.render(f"Sentiment: {sentiment:.2f}", True, TEXT_COLOR)
+    screen.blit(sentiment_text, (50, y_pos + 50))
+    
+    # Draw sentiment bar
+    bar_width = 200
+    pygame.draw.rect(screen, UI_COLOR, (50, y_pos + 70, bar_width, 15), border_radius=5)
+    pygame.draw.rect(screen, NLP_COLOR, (50, y_pos + 70, int(bar_width * sentiment), 15), border_radius=5)
+    
+    # Draw labels for sentiment bar
+    negative_text = small_font.render("Negative", True, TEXT_COLOR)
+    positive_text = small_font.render("Positive", True, TEXT_COLOR)
+    screen.blit(negative_text, (50, y_pos + 90))
+    screen.blit(positive_text, (50 + bar_width - positive_text.get_width(), y_pos + 90))
+    
+    # Draw tokens and POS tags
+    x_offset = 300
+    y_offset = y_pos + 50
+    token_title = small_font.render("Tokens & POS Tags:", True, TEXT_COLOR)
+    screen.blit(token_title, (x_offset, y_offset))
+    y_offset += 25
+    
+    for i, (token, pos) in enumerate(nlp_data["pos_tags"]):
+        if y_offset > HEIGHT - 50:
+            break
+            
+        # Draw token
+        token_text = small_font.render(token, True, TEXT_COLOR)
+        screen.blit(token_text, (x_offset, y_offset))
+        
+        # Draw POS tag with color coding
+        pos_color = get_pos_color(pos)
+        pos_text = small_font.render(pos, True, pos_color)
+        screen.blit(pos_text, (x_offset + 80, y_offset))
+        
+        if i % 5 == 4:
+            x_offset += 150
+            y_offset = y_pos + 75
+        else:
+            y_offset += 20
+
+def get_pos_color(pos):
+    """Get color for a part of speech tag"""
+    colors = {
+        'noun': (220, 120, 100),
+        'verb': (100, 180, 220),
+        'adjective': (220, 180, 100),
+        'adverb': (180, 220, 100),
+        'preposition': (180, 100, 220),
+        'conjunction': (220, 100, 180),
+        'pronoun': (100, 220, 180),
+        'interjection': (150, 150, 220),
+        'unknown': (150, 150, 150)
+    }
+    return colors.get(pos, (150, 150, 150))
+
+def add_message(sender, message):
+    """Add a message to the chat history"""
+    timestamp = time.strftime("%H:%M:%S")
+    chat_history.append((sender, message, timestamp))
+    
+    # Auto-scroll to bottom
+    global scroll_offset
+    scroll_offset = 0
+
+# Add a welcome message
+add_message("bot", "Hello! I'm an AI chatbot with NLP capabilities. How can I help you today?")
+
+# Main game loop
+clock = pygame.time.Clock()
+running = True
+
+while running:
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+        
+        elif event.type == pygame.KEYDOWN:
+            if active:
+                if event.key == pygame.K_RETURN:
+                    if input_text.strip():
+                        add_message("user", input_text)
+                        response = chatbot.respond(input_text)
+                        add_message("bot", response)
+                        input_text = ""
+                elif event.key == pygame.K_BACKSPACE:
+                    input_text = input_text[:-1]
+                elif event.key == pygame.K_ESCAPE:
+                    running = False
+                else:
+                    input_text += event.unicode
+        
+        elif event.type == pygame.MOUSEBUTTONDOWN:
+            if send_button.collidepoint(event.pos):
+                if input_text.strip():
+                    add_message("user", input_text)
+                    response = chatbot.respond(input_text)
+                    add_message("bot", response)
+                    input_text = ""
+            
+            if clear_button.collidepoint(event.pos):
+                input_text = ""
+            
+            # Handle scrolling
+            if event.button == 4:  # Scroll up
+                scroll_offset = max(0, scroll_offset - 20)
+            elif event.button == 5:  # Scroll down
+                scroll_offset = min(max_scroll, scroll_offset + 20)
+    
+    # Draw everything
+    draw_chat()
+    
+    # Update the display
+    pygame.display.flip()
+    
+    # Cap the frame rate
+    clock.tick(60)
+
+pygame.quit()
+sys.exit()
+
+
+
+# not finals
